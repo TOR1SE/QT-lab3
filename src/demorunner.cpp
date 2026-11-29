@@ -166,7 +166,13 @@ void DemoRunner::step(int n)
     case 20:
         shot("10_delete_confirm");
         if (auto *dlg = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
-            if (auto *yes = dlg->button(QMessageBox::Yes)) yes->click();
+            // 删除确认框现在是自定义的“确定删除 / 取消”按钮
+            for (QAbstractButton *btn : dlg->buttons()) {
+                if (dlg->buttonRole(btn) == QMessageBox::AcceptRole) {
+                    btn->click();
+                    break;
+                }
+            }
         }
         log("确认删除 P099");
         break;

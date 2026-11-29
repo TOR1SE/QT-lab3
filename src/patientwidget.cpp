@@ -79,9 +79,12 @@ PatientWidget::PatientWidget(QWidget *parent) : QWidget(parent)
     m_view->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_view->setSelectionMode(QAbstractItemView::SingleSelection);
     m_view->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
-    m_view->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    m_view->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_view->horizontalHeader()->setStretchLastSection(true);
     m_view->verticalHeader()->setVisible(false);
     m_view->setAlternatingRowColors(true);
+    // 建档时间对日常查询没帮助，隐藏掉让九列在默认窗口宽度内显示完整
+    m_view->setColumnHidden(9, true);
     m_view->setItemDelegateForColumn(3, new GenderDelegate(this));
 
     m_status = new QLabel(this);
@@ -118,6 +121,8 @@ void PatientWidget::applyQuery(const QString &where)
         "SELECT ID, ID_CARD, NAME, SEX, DOB, HEIGHT, WEIGHT, MOBILEPHONE, AGE, CREATEDTIMESTAMP "
         "FROM Patient " + where + " ORDER BY ID";
     m_model->setQuery(sql, QSqlDatabase::database("hospital_connection"));
+    // setQuery 之后模型列才存在，隐藏列要放在这里才生效
+    m_view->setColumnHidden(9, true);
     if (m_model->lastError().isValid()) {
         m_status->setText("查询失败：" + m_model->lastError().text());
     } else if (m_model->rowCount() == 0) {
@@ -190,12 +195,15 @@ void PatientWidget::deletePatient()
         QMessageBox::information(this, "删除患者", "请先选中一行记录");
         return;
     }
-    const int answer = QMessageBox::question(
-        this, "确认删除",
-        QString("确定要删除患者【%1】（编号 %2）吗？此操作不可撤销。")
-            .arg(v.value(2), v.value(0)),
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    if (answer != QMessageBox::Yes) return;
+    // 用自定义按钮，避免 Qt 翻译文件缺失时显示成 Yes / No
+    QMessageBox box(QMessageBox::Question, "确认删除",
+                    QString("确定要删除患者【%1】（编号 %2）吗？此操作不可撤销。")
+                        .arg(v.value(2), v.value(0)),
+                    QMessageBox::NoButton, this);
+    QAbstractButton *confirmBtn = box.addButton("确定删除", QMessageBox::AcceptRole);
+    box.addButton("取消", QMessageBox::RejectRole);
+    box.exec();
+    if (box.clickedButton() != confirmBtn) return;
 
     QString error;
     if (!DbManager::instance()->deletePatient(v.value(0), &error)) {
